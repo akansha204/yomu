@@ -24,15 +24,15 @@ Python 3.11 or newer is required.
 ```bash
 python -m venv .venv
 source .venv/bin/activate
-python -m pip install -e '.[dev,openai]'
+python -m pip install -e '.[dev,groq]'
 cp .env.example .env
 ```
 
-Set the model provider key in `.env` once the provider is selected. `GITHUB_TOKEN` is optional for public repositories but increases GitHub API rate limits. Never commit `.env`.
+Set `GROQ_API_KEY` and `CHAT_MODEL` in `.env`; for example, `CHAT_MODEL=groq:openai/gpt-oss-20b`. The Groq integration is included by the `groq` extra. `GITHUB_TOKEN` is optional for public repositories but increases GitHub API rate limits. Never commit `.env`.
 
 ## Configure a model
 
-Install the matching provider integration and set a provider-qualified model name in `.env`. For OpenAI, install `python -m pip install -e '.[openai]'`, set `OPENAI_API_KEY`, and set `CHAT_MODEL=openai:<model-name>`. Other LangChain chat providers can be added using their official integrations.
+The default setup uses Groq. To use OpenAI instead, install `python -m pip install -e '.[openai]'`, set `OPENAI_API_KEY`, and set `CHAT_MODEL=openai:<model-name>`. Other LangChain chat providers can be used by installing their official integration and setting the matching provider-qualified `CHAT_MODEL` value.
 
 ## Run
 
@@ -42,13 +42,15 @@ repo-agent https://github.com/owner/repo --goal "Focus on goroutine lifecycle an
 repo-agent https://github.com/owner/repo --fail-first-read
 ```
 
-The CLI prints the plan before executing repository tools. Each run saves a Markdown report and JSON execution trace under `reports/`.
+Run `repo-agent --help` to see all options. The `--fail-first-read` flag is a demo switch that injects a primary-read timeout so the live raw-file fallback can be observed.
+
+The CLI prints the plan before executing repository tools. Each run saves a Markdown report and JSON execution trace under `reports/` (the directory is ignored by Git).
 
 `--fail-first-read` injects timeouts for all configured attempts on the first file's GitHub Contents API read. The CLI then uses the raw-file endpoint, and the trace records primary and fallback attempt counts. Both endpoints allow at most two retries (three total attempts) for transient network errors and HTTP 408, 429, 500, 502, 503, or 504 responses. The agent preserves earlier state and allows one file-selection replan if every selected file fails; after that it returns a partial report.
 
 ## Architecture and design
 
-See [the architecture diagram](docs/architecture.md) and [design notes](docs/design.md). LangGraph state moves through named nodes, and edges control the next step. The five visible plan operations have fixed targets and wording, except that the file-selection description and rationale can reflect the goal. Python validates the plan before showing it. After fetching a bounded list of file paths, a separate model step selects relevant paths; Python validates those paths and executes the source reads and scan. See the [LangGraph graph API](https://docs.langchain.com/oss/python/langgraph/graph-api) and [quickstart](https://docs.langchain.com/oss/python/langgraph/quickstart).
+See the [architecture diagram](docs/architecture.md) and [one-page design write-up](docs/design.md). LangGraph state moves through named nodes, and edges control the next step. The visible plan is validated before it is shown. After fetching a bounded list of file paths, a separate model step selects relevant paths; Python validates those paths and executes source reads and scans. See the [LangGraph graph API](https://docs.langchain.com/oss/python/langgraph/graph-api) and [quickstart](https://docs.langchain.com/oss/python/langgraph/quickstart).
 
 ## Evaluation
 

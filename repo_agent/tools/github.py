@@ -47,10 +47,20 @@ class GitHubTools:
         owner, repo = match.groups()
         return owner, repo.removesuffix(".git")
 
-    async def _get_json(self, url: str) -> dict[str, Any]:
+    async def _get_json(
+        self,
+        url: str,
+        *,
+        inject_read_timeout: bool = False,
+        attempts_out: list[int] | None = None,
+    ) -> dict[str, Any]:
         last_error: Exception | None = None
         for attempt in range(self.max_retries + 1):
+            if attempts_out is not None:
+                attempts_out[:] = [attempt + 1]
             try:
+                if inject_read_timeout:
+                    raise httpx.TimeoutException("Injected timeout for recovery demonstration")
                 response = await self._client.get(url)
                 if response.status_code in (408, 429, 500, 502, 503, 504):
                     response.raise_for_status()
@@ -70,6 +80,25 @@ class GitHubTools:
                 last_error = exc
                 break
         raise GitHubToolError(f"GitHub API request failed: {last_error}") from last_error
+
+    async def _get_text(self, url: str, *, attempts_out: list[int] | None = None) -> str:
+        """Fetch text with the same bounded transient-error retry policy as the API."""
+        last_error: Exception | None = None
+        for attempt in range(self.max_retries + 1):
+            if attempts_out is not None:
+                attempts_out[:] = [attempt + 1]
+            try:
+                response = await self._client.get(url)
+                response.raise_for_status()
+                return response.text
+            except (httpx.TimeoutException, httpx.TransportError, httpx.HTTPStatusError) as exc:
+                last_error = exc
+                status = exc.response.status_code if isinstance(exc, httpx.HTTPStatusError) else None
+                retryable = status is None or status in (408, 429, 500, 502, 503, 504)
+                if not retryable or attempt >= self.max_retries:
+                    break
+                await asyncio.sleep(0.15 * (2**attempt))
+        raise GitHubToolError(f"GitHub text request failed: {last_error}") from last_error
 
     async def get_repo_metadata(self, owner: str, repo: str) -> dict[str, Any]:
         data = await self._get_json(f"https://api.github.com/repos/{owner}/{repo}")
@@ -98,23 +127,37 @@ class GitHubTools:
             f"https://api.github.com/repos/{owner}/{repo}/contents/"
             f"{quote(path, safe='/')}?ref={quote(branch, safe='')}"
         )
+        inject_timeout = self.fail_first_read and not self._read_failure_injected
+        if inject_timeout:
+            self._read_failure_injected = True
+        attempts = [0]
         try:
-            if self.fail_first_read and not self._read_failure_injected:
-                self._read_failure_injected = True
-                raise httpx.TimeoutException("Injected timeout for recovery demonstration")
-            data = await self._get_json(api_url)
+            data = await self._get_json(
+                api_url, inject_read_timeout=inject_timeout, attempts_out=attempts
+            )
             content = data.get("content")
             if not isinstance(content, str):
                 raise GitHubToolError(f"Contents API did not return file content for {path}")
             source = base64.b64decode(content).decode("utf-8", errors="replace")
-            return {"path": path, "source": source, "retrieval": "github_contents_api"}
+            return {
+                "path": path,
+                "source": source,
+                "retrieval": "github_contents_api",
+                "primary_attempts": attempts[0],
+            }
         except (GitHubToolError, httpx.TimeoutException, httpx.TransportError) as primary_error:
-            raw_url = f"https://raw.githubusercontent.com/{owner}/{repo}/{quote(branch, safe='')}/{quote(path, safe='/')}"
+            fallback_url = f"https://raw.githubusercontent.com/{owner}/{repo}/{quote(branch, safe='')}/{quote(path, safe='/')}"
+            fallback_attempts = [0]
             try:
-                response = await self._client.get(raw_url)
-                response.raise_for_status()
-                return {"path": path, "source": response.text, "retrieval": "raw_github_fallback"}
-            except (httpx.TimeoutException, httpx.TransportError, httpx.HTTPStatusError) as fallback_error:
+                source = await self._get_text(fallback_url, attempts_out=fallback_attempts)
+                return {
+                    "path": path,
+                    "source": source,
+                    "retrieval": "raw_github_fallback",
+                    "primary_attempts": attempts[0],
+                    "fallback_attempts": fallback_attempts[0],
+                }
+            except GitHubToolError as fallback_error:
                 raise GitHubToolError(
                     f"Could not read {path}; primary and raw fallback failed: {fallback_error}"
                 ) from primary_error

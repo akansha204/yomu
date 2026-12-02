@@ -3,7 +3,7 @@ import base64
 import httpx
 import pytest
 
-from repo_agent.tools.github import GitHubToolError, GitHubTools
+from repo_agent.tools.github import GitHubTools
 
 
 def test_parse_repo_url() -> None:

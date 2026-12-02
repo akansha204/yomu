@@ -3,7 +3,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -15,7 +15,6 @@ from rich.table import Table
 from .agent.graph import build_graph
 from .agent.model import create_model
 from .tools.github import GitHubTools
-
 
 console = Console()
 
@@ -90,12 +89,12 @@ async def run(repo_url: str, goal: str, fail_first_read: bool) -> int:
                     table = Table(title="Plan (shown before tool execution)")
                     table.add_column("#", style="cyan", width=3)
                     table.add_column("Step")
-                    table.add_column("Tool", style="green")
+                    table.add_column("Operation", style="green")
                     table.add_column("Why")
                     for number, step in enumerate(update["plan"].steps, start=1):
                         table.add_row(str(number), step.description, step.tool, step.rationale)
                     console.print(table)
-                elif "steps" in update and update["steps"]:
+                elif update.get("steps"):
                     trace = update["steps"][-1]
                     console.print(f"[dim]→ {trace['step']}: {trace.get('status', 'planned')}[/dim]")
         if not final_state or "report" not in final_state:
@@ -106,7 +105,7 @@ async def run(repo_url: str, goal: str, fail_first_read: bool) -> int:
 
         output_dir = Path("reports")
         output_dir.mkdir(exist_ok=True)
-        stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+        stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
         slug = report.repository.replace("/", "-")
         (output_dir / f"{stamp}-{slug}.md").write_text(_markdown_report(report), encoding="utf-8")
         log = {

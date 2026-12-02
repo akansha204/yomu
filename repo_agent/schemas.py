@@ -6,15 +6,19 @@ from pydantic import BaseModel, Field
 class PlanStep(BaseModel):
     description: str = Field(min_length=5, max_length=240)
     tool: Literal[
-        "get_repo_metadata", "get_repo_tree", "read_repo_file", "scan_source_code"
+        "get_repo_metadata", "get_repo_tree", "select_repo_files", "read_repo_file", "scan_source_code"
     ]
-    target: str = Field(description="A file path, query, or input needed for this step")
+    target: str = Field(
+        min_length=5,
+        max_length=100,
+        description="One of the five workflow targets specified in the planner prompt; never a guessed path",
+    )
     rationale: str = Field(min_length=5, max_length=300)
 
 
 class Plan(BaseModel):
     goal: str
-    steps: list[PlanStep] = Field(min_length=2, max_length=8)
+    steps: list[PlanStep] = Field(min_length=5, max_length=5)
 
 
 class FileSelection(BaseModel):

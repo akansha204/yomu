@@ -3,7 +3,7 @@
 ## Decisions
 
 - **Python and LangGraph:** Python gives concise API and schema code. LangGraph represents the run as explicit nodes and edges over shared typed state, making planning, execution, and recovery traceable.
-- **Plan then execute:** The model creates a validated plan before repository access. After retrieving the tree, it chooses up to five relevant files from actual repository paths. A fixed upper bound limits API calls and prompt size.
+- **Plan then execute:** The model receives a canonical five-stage plan before repository access and may adapt only the file-selection description and rationale to the goal. Python checks the fixed stages, operation order, and targets, then falls back to the canonical plan when model output is invalid or unavailable. No plan step can name a file before the tree is fetched. The tree tool returns at most 1500 file paths. A separate model step chooses up to five relevant paths from that list; Python validates them before source reads. The scanner then applies generic deterministic Go heuristics to successfully read text. These bounds limit API calls and prompt size.
 - **Tools do the work:** GitHub API reads and deterministic scans are ordinary Python functions. The model selects and interprets; application code performs network I/O, checks results, and records outcomes.
 - **Evidence first:** Findings carry a file path, line, and exact source snippet. Static rules are labelled as heuristics; a match is not treated as proof of a defect.
 - **Recovery:** Transient GitHub responses get bounded exponential retries. Source reads have a raw-content fallback. If all selected files fail, the planner gets one re-selection attempt. A report-generation failure falls back to a partial deterministic report.

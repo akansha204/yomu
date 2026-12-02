@@ -46,7 +46,7 @@ The CLI prints the plan before executing repository tools. Each run saves a Mark
 
 ## Architecture and design
 
-See [the architecture diagram](docs/architecture.md) and [design notes](docs/design.md). LangGraph state moves through named nodes, and edges control the next step; the model proposes a plan and relevant file paths, while Python validates paths and executes tools. See the [LangGraph graph API](https://docs.langchain.com/oss/python/langgraph/graph-api) and [quickstart](https://docs.langchain.com/oss/python/langgraph/quickstart).
+See [the architecture diagram](docs/architecture.md) and [design notes](docs/design.md). LangGraph state moves through named nodes, and edges control the next step. The five visible plan operations have fixed targets and wording, except that the file-selection description and rationale can reflect the goal. Python validates the plan before showing it. After fetching a bounded list of file paths, a separate model step selects relevant paths; Python validates those paths and executes the source reads and scan. See the [LangGraph graph API](https://docs.langchain.com/oss/python/langgraph/graph-api) and [quickstart](https://docs.langchain.com/oss/python/langgraph/quickstart).
 
 ## Evaluation
 

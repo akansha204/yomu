@@ -5,7 +5,7 @@ import pytest
 from repo_agent.agent import model as model_module
 from repo_agent.agent.graph import build_graph
 from repo_agent.agent.planning import PLAN_STAGES, fallback_plan, validate_plan
-from repo_agent.schemas import AnalysisReport, FileSelection
+from repo_agent.schemas import AnalysisReport, FileSelection, Finding
 
 GOAL = "Review concurrency and cancellation behavior"
 
@@ -284,6 +284,7 @@ async def test_report_prompt_uses_bounded_evidence_instead_of_full_sources() -> 
     report_prompt = model.report.prompts[0][1].content
     assert "Read file paths (JSON)" in report_prompt
     assert "long source line" not in report_prompt
+    assert "recovery_events" in model.report.prompts[0][0].content
     assert len(report_prompt) < 5_000
 
 
@@ -315,6 +316,50 @@ async def test_report_failure_returns_partial_report_with_bounded_error_detail()
     assert len(failure_detail) < 340
     assert failure_detail.endswith("...")
     assert result["steps"][-1]["status"] == "fallback"
+
+
+@pytest.mark.asyncio
+async def test_report_keeps_finding_matching_exact_scanner_evidence() -> None:
+    source = "package main\nfunc f() { time.Sleep(time.Second) }\n"
+    model = FakeModel(adaptive_plan())
+    finding = Finding(
+        title="Unbounded sleep in worker",
+        severity="low",
+        file_path="main.go",
+        line=2,
+        evidence="func f() { time.Sleep(time.Second) }",
+        explanation="The worker blocks for a fixed duration.",
+        recommendation="Consider using cancellation-aware waiting.",
+    )
+    model.report.response.findings = [finding]
+
+    result = await build_graph(model, FakeGitHub(source=source)).ainvoke(initial_state())
+
+    assert result["report"].findings == [finding]
+    assert result["report"].status == "complete"
+
+
+@pytest.mark.asyncio
+async def test_report_rejects_real_source_evidence_not_emitted_by_scanner() -> None:
+    source = "package main\nfunc f() { time.Sleep(time.Second) }\n"
+    model = FakeModel(adaptive_plan())
+    model.report.response.findings = [
+        Finding(
+            title="Unsupported finding",
+            severity="low",
+            file_path="main.go",
+            line=1,
+            evidence="package main",
+            explanation="This is copied from source but was not a scanner match.",
+            recommendation="Review the package declaration.",
+        )
+    ]
+
+    result = await build_graph(model, FakeGitHub(source=source)).ainvoke(initial_state())
+
+    assert result["report"].findings == []
+    assert result["report"].status == "partial"
+    assert any("exact scanner evidence" in item for item in result["report"].limitations)
 
 
 @pytest.mark.asyncio

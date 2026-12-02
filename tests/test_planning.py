@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import pytest
 
+from repo_agent.agent import model as model_module
 from repo_agent.agent.graph import build_graph
 from repo_agent.agent.planning import PLAN_STAGES, fallback_plan, validate_plan
 from repo_agent.schemas import AnalysisReport, FileSelection
@@ -51,6 +52,10 @@ class FakeRunnable:
 
     async def ainvoke(self, messages):
         self.prompts.append(messages)
+        if isinstance(self.response, list):
+            response, *remaining = self.response
+            self.response = remaining
+            return response
         if isinstance(self.response, Exception):
             raise self.response
         return self.response
@@ -82,15 +87,19 @@ class FakeModel:
 
 
 class FakeGroqModel(FakeModel):
-    pass
+    model_name = "openai/gpt-oss-20b"
 
 
 FakeGroqModel.__module__ = "langchain_groq.chat_models"
 
 
 class FakeGitHub:
-    def __init__(self):
+    def __init__(self, tree=None, read_errors=None, tree_error=None, source="package main\n"):
         self.calls = []
+        self.tree = ["main.go", "other.go"] if tree is None else tree
+        self.read_errors = set(read_errors or [])
+        self.tree_error = tree_error
+        self.source = source
 
     def parse_repo_url(self, url):
         self.calls.append("parse_repo_url")
@@ -102,11 +111,15 @@ class FakeGitHub:
 
     async def get_repo_tree(self, owner, repo, branch):
         self.calls.append("get_repo_tree")
-        return ["main.go", "other.go"]
+        if self.tree_error:
+            raise self.tree_error
+        return self.tree
 
     async def read_repo_file(self, owner, repo, branch, path):
         self.calls.append(("read_repo_file", path))
-        return {"path": path, "source": "package main\n", "retrieval": "github_contents_api"}
+        if path in self.read_errors:
+            raise OSError(f"read failed for {path}")
+        return {"path": path, "source": self.source, "retrieval": "github_contents_api"}
 
 
 def initial_state():
@@ -136,6 +149,9 @@ async def test_graph_shows_adaptive_plan_before_repository_access() -> None:
     nodes = ["plan"]
     async for event in events:
         nodes.extend(event)
+    selection_prompt = model.selection.prompts[0]
+    assert "Do not call tools" in selection_prompt[0].content
+    assert "Planning steps:" not in selection_prompt[1].content
     assert nodes == [
         "plan",
         "metadata",
@@ -184,17 +200,37 @@ async def test_graph_uses_truthful_fallback_plan(mutation) -> None:
 
 
 @pytest.mark.asyncio
-async def test_groq_uses_json_mode_only_for_planner() -> None:
+async def test_groq_gpt_oss_uses_strict_json_schema_for_all_structured_calls() -> None:
     model = FakeGroqModel(adaptive_plan())
     github = FakeGitHub()
     app = build_graph(model, github)
     assert model.structured_calls == [
-        ("Plan", {"method": "json_mode"}),
-        ("FileSelection", {}),
-        ("AnalysisReport", {}),
+        ("Plan", {"method": "json_schema", "strict": True}),
+        ("FileSelection", {"method": "json_schema", "strict": True}),
+        ("AnalysisReport", {"method": "json_schema", "strict": True}),
     ]
     result = await app.ainvoke(initial_state())
     assert result["steps"][0]["status"] == "ok"
+
+
+def test_groq_gpt_oss_model_uses_hidden_reasoning_format(monkeypatch) -> None:
+    captured = {}
+    monkeypatch.setenv("CHAT_MODEL", "groq:openai/gpt-oss-20b")
+
+    def fake_init_chat_model(model_name, **kwargs):
+        captured["model_name"] = model_name
+        captured.update(kwargs)
+        return object()
+
+    monkeypatch.setattr(model_module, "init_chat_model", fake_init_chat_model)
+
+    model_module.create_model()
+
+    assert captured == {
+        "model_name": "groq:openai/gpt-oss-20b",
+        "temperature": 0,
+        "reasoning_format": "hidden",
+    }
 
 
 @pytest.mark.asyncio
@@ -214,3 +250,151 @@ async def test_graph_only_reads_paths_validated_against_tree() -> None:
     assert result["selected_files"] == ["other.go"]
     assert ("read_repo_file", "other.go") in github.calls
     assert ("read_repo_file", "invented.go") not in github.calls
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "selection_response",
+    [RuntimeError("selection unavailable"), FileSelection(paths=["invented.go"], rationale="No evidence")],
+)
+async def test_file_selection_failure_routes_to_partial_report(selection_response) -> None:
+    model = FakeModel(adaptive_plan())
+    model.selection.response = selection_response
+    github = FakeGitHub()
+
+    result = await build_graph(model, github).ainvoke(initial_state())
+
+    assert result["report"].status == "partial"
+    assert result["selected_files"] == ["main.go", "other.go"]
+    assert "select_repo_files" in result["completed_steps"]
+    assert "read_repo_file" in result["completed_steps"]
+    assert any(isinstance(call, tuple) for call in github.calls)
+    selection_step = next(step for step in result["steps"] if step["step"] == "select_repo_files")
+    assert selection_step["status"] == "fallback"
+    assert len(result["source_files"]) == 2
+
+
+@pytest.mark.asyncio
+async def test_report_prompt_uses_bounded_evidence_instead_of_full_sources() -> None:
+    model = FakeModel(adaptive_plan())
+    github = FakeGitHub(source="package main\n" + ("// long source line\n" * 1_000))
+
+    await build_graph(model, github).ainvoke(initial_state())
+
+    report_prompt = model.report.prompts[0][1].content
+    assert "Read file paths (JSON)" in report_prompt
+    assert "long source line" not in report_prompt
+    assert len(report_prompt) < 5_000
+
+
+@pytest.mark.asyncio
+async def test_report_caps_scan_matches_and_discloses_omitted_matches() -> None:
+    model = FakeModel(adaptive_plan())
+    github = FakeGitHub(source="package main\n" + "func f() { go work() }\n" * 20)
+
+    result = await build_graph(model, github).ainvoke(initial_state())
+
+    assert len(result["findings"]) > 10
+    assert "included 10 of" in " ".join(result["report"].limitations).lower()
+    assert "matches omitted" in model.report.prompts[0][1].content
+
+
+@pytest.mark.asyncio
+async def test_file_selection_fallback_prefers_production_go_files() -> None:
+    model = FakeModel(adaptive_plan())
+    model.selection.response = RuntimeError("selection unavailable")
+    github = FakeGitHub(tree=["internal/worker_test.go", "internal/worker.go"])
+
+    result = await build_graph(model, github).ainvoke(initial_state())
+
+    assert result["selected_files"] == ["internal/worker.go"]
+    assert ("read_repo_file", "internal/worker_test.go") not in github.calls
+
+
+@pytest.mark.asyncio
+async def test_empty_tree_routes_to_partial_report_without_fake_completions() -> None:
+    model = FakeModel(adaptive_plan())
+    github = FakeGitHub(tree=[])
+    app = build_graph(model, github)
+    events = app.astream(initial_state(), stream_mode="updates")
+    nodes = []
+    async for event in events:
+        nodes.extend(event)
+    result = await app.ainvoke(initial_state())
+    assert nodes == ["plan", "metadata", "tree", "select_repo_files", "report"]
+    assert result["report"].status == "partial"
+    assert result["completed_steps"] == ["get_repo_metadata", "get_repo_tree"]
+    assert "read_repo_file" not in result["completed_steps"]
+    assert "scan_source_code" not in result["completed_steps"]
+
+
+@pytest.mark.asyncio
+async def test_failed_read_replans_once_and_preserves_state() -> None:
+    model = FakeModel(adaptive_plan())
+    model.selection.response = [
+        FileSelection(paths=["first.go"], rationale="Inspect first source candidate"),
+        FileSelection(paths=["second.go"], rationale="Use remaining source candidate"),
+    ]
+    github = FakeGitHub(tree=["first.go", "second.go"], read_errors={"first.go"})
+    app = build_graph(model, github)
+    result = await app.ainvoke(initial_state())
+
+    assert [step["step"] for step in result["steps"]] == [
+        "plan",
+        "get_repo_metadata",
+        "get_repo_tree",
+        "select_repo_files",
+        "read_repo_file",
+        "replan",
+        "select_repo_files",
+        "read_repo_file",
+        "scan_source_code",
+        "report",
+    ]
+    assert result["replan_count"] == 1
+    assert [item["path"] for item in result["source_files"]] == ["second.go"]
+    assert "Could not read first.go: read failed for first.go" in result["errors"]
+    assert any("excluded during one replan" in item for item in result["recovery_events"])
+    assert result["completed_steps"].count("read_repo_file") == 1
+    assert "scan_source_code" in result["completed_steps"]
+
+
+@pytest.mark.asyncio
+async def test_replan_limit_routes_to_partial_report_after_second_read_failure() -> None:
+    model = FakeModel(adaptive_plan())
+    model.selection.response = [
+        FileSelection(paths=["first.go"], rationale="Inspect first source candidate"),
+        FileSelection(paths=["second.go"], rationale="Inspect remaining source candidate"),
+    ]
+    github = FakeGitHub(
+        tree=["first.go", "second.go"], read_errors={"first.go", "second.go"}
+    )
+    app = build_graph(model, github)
+    result = await app.ainvoke(initial_state())
+
+    assert result["replan_count"] == 1
+    assert [call for call in github.calls if isinstance(call, tuple)] == [
+        ("read_repo_file", "first.go"),
+        ("read_repo_file", "second.go"),
+    ]
+    assert result["report"].status == "partial"
+    assert "read_repo_file" not in result["completed_steps"]
+    assert "scan_source_code" not in result["completed_steps"]
+
+
+@pytest.mark.asyncio
+async def test_tree_failure_routes_to_report_without_file_selection() -> None:
+    model = FakeModel(adaptive_plan())
+    github = FakeGitHub(tree_error=OSError("tree unavailable"))
+    app = build_graph(model, github)
+    result = await app.ainvoke(initial_state())
+
+    assert [step["step"] for step in result["steps"]] == [
+        "plan", "get_repo_metadata", "get_repo_tree", "select_repo_files", "report"
+    ]
+    tree_step = next(step for step in result["steps"] if step["step"] == "get_repo_tree")
+    assert tree_step["status"] == "failed"
+    assert "get_repo_tree" not in result["completed_steps"]
+    assert result["report"].status == "partial"
+    assert any("tree unavailable" in error for error in result["errors"])
+    assert not any(isinstance(call, tuple) for call in github.calls)

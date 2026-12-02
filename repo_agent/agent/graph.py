@@ -18,6 +18,13 @@ def _record(state: AgentState, name: str, **details: Any) -> list[dict]:
     return [*state.get("steps", []), {"step": name, **details}]
 
 
+def _short_error(exc: Exception, limit: int = 300) -> str:
+    message = " ".join(str(exc).split())
+    if len(message) <= limit:
+        return message
+    return f"{message[: limit - 3]}..."
+
+
 def _structured_planner(model: Any):
     return _structured_output(model, Plan)
 
@@ -278,10 +285,20 @@ def build_graph(model: Any, github: GitHubTools):
                 result["source"] = result["source"][:12_000]
                 files.append(result)
                 tool_results.append(
-                    {"tool": "read_repo_file", "path": path, "retrieval": result["retrieval"]}
+                    {
+                        "tool": "read_repo_file",
+                        "path": path,
+                        "retrieval": result["retrieval"],
+                        "primary_attempts": result.get("primary_attempts", 1),
+                        "fallback_attempts": result.get("fallback_attempts", 0),
+                    }
                 )
                 if result["retrieval"] == "raw_github_fallback":
-                    recoveries.append(f"Read {path} through raw GitHub fallback after primary read failed.")
+                    recoveries.append(
+                        f"Read {path} through raw GitHub fallback after "
+                        f"{result.get('primary_attempts', 1)} primary attempt(s) and "
+                        f"{result.get('fallback_attempts', 1)} fallback attempt(s)."
+                    )
             except Exception as exc:  # noqa: BLE001 - retry other files after any read failure
                 message = f"Could not read {path}: {exc}"
                 errors.append(message)
@@ -384,6 +401,7 @@ def build_graph(model: Any, github: GitHubTools):
                 response.status = "partial"
             return {"report": response, "steps": _record(state, "report", status=response.status)}
         except Exception as exc:  # noqa: BLE001 - preserve deterministic report fallback
+            error_summary = _short_error(exc)
             fallback = AnalysisReport(
                 repository=repo_name,
                 goal=state["goal"],
@@ -391,7 +409,7 @@ def build_graph(model: Any, github: GitHubTools):
                 summary="The model report step failed; deterministic evidence is included without interpretation.",
                 findings=report_findings,
                 limitations=[
-                    f"Report generation failed: {exc}",
+                    f"Report generation failed: {error_summary}",
                     "Static scan matches require human review.",
                     *(
                         [

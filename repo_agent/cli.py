@@ -138,7 +138,7 @@ def main() -> None:
     parser.add_argument(
         "--fail-first-read",
         action="store_true",
-        help="Inject one source-read timeout to demonstrate fallback recovery.",
+        help="Exhaust bounded Contents API retries for the first source file, then demonstrate raw fallback.",
     )
     args = parser.parse_args()
     raise SystemExit(asyncio.run(run(args.repo_url, args.goal, args.fail_first_read)))

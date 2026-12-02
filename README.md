@@ -1,0 +1,53 @@
+# Repo Agent
+
+A small agent that investigates a public GitHub repository and produces an evidence-backed code review. 
+
+## Current status
+
+The first end-to-end implementation is in place. It uses a LangGraph plan-and-execute workflow, GitHub API tools, a deterministic evidence-producing scanner, a raw-file fallback, and a partial-report fallback. The assignment does not require model training or a supplied dataset.
+
+## Intended behavior
+
+1. Accept a goal and GitHub repository URL.
+2. Generate and show a structured plan before tool execution.
+3. Fetch repository metadata and a bounded file tree.
+4. Choose relevant files, inspect source, and run deterministic checks.
+5. Recover from a transient read failure using bounded retries and a raw-file fallback.
+6. Return a structured report with file, line, and source evidence.
+
+Static scan matches are review hints, not confirmed defects. The final report must retain that distinction.
+
+## Setup
+
+Python 3.11 or newer is required.
+
+```bash
+python -m venv .venv
+source .venv/bin/activate
+python -m pip install -e '.[dev,openai]'
+cp .env.example .env
+```
+
+Set the model provider key in `.env` once the provider is selected. `GITHUB_TOKEN` is optional for public repositories but increases GitHub API rate limits. Never commit `.env`.
+
+## Configure a model
+
+Install the matching provider integration and set a provider-qualified model name in `.env`. For OpenAI, install `python -m pip install -e '.[openai]'`, set `OPENAI_API_KEY`, and set `CHAT_MODEL=openai:<model-name>`. Other LangChain chat providers can be added using their official integrations.
+
+## Run
+
+```bash
+repo-agent https://github.com/owner/repo
+repo-agent https://github.com/owner/repo --goal "Focus on goroutine lifecycle and cancellation"
+repo-agent https://github.com/owner/repo --fail-first-read
+```
+
+The CLI prints the plan before executing repository tools. Each run saves a Markdown report and JSON execution trace under `reports/`.
+
+## Architecture and design
+
+See [the architecture diagram](docs/architecture.md) and [design notes](docs/design.md). LangGraph state moves through named nodes, and edges control the next step; the model proposes a plan and relevant file paths, while Python validates paths and executes tools. See the [LangGraph graph API](https://docs.langchain.com/oss/python/langgraph/graph-api) and [quickstart](https://docs.langchain.com/oss/python/langgraph/quickstart).
+
+## Evaluation
+
+We will include normal, recovered, and partial-completion scenarios with synthetic repository goals. Tests cover tool behavior, plan validation, and recovery limits.

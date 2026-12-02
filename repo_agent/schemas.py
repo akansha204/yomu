@@ -23,7 +23,7 @@ class Plan(BaseModel):
 
 class FileSelection(BaseModel):
     paths: list[str] = Field(min_length=1, max_length=5)
-    rationale: str = Field(min_length=5, max_length=500)
+    rationale: str = Field(min_length=5, max_length=1000)
 
 
 class Finding(BaseModel):
@@ -41,6 +41,6 @@ class AnalysisReport(BaseModel):
     goal: str
     status: Literal["complete", "partial", "failed"]
     summary: str
-    findings: list[Finding] = Field(default_factory=list)
-    limitations: list[str] = Field(default_factory=list)
-    recovery_events: list[str] = Field(default_factory=list)
+    findings: list[Finding] = Field(default_factory=list, max_length=10)
+    limitations: list[str] = Field(default_factory=list, max_length=10)
+    recovery_events: list[str] = Field(default_factory=list, max_length=10)

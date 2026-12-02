@@ -11,7 +11,15 @@ def create_model():
             "provider's LangChain integration."
         )
     try:
-        return init_chat_model(model_name, temperature=0)
+        model_kwargs = {"temperature": 0}
+        provider, _, provider_model = model_name.partition(":")
+        if provider == "groq" and provider_model in {
+            "openai/gpt-oss-20b",
+            "openai/gpt-oss-120b",
+        }:
+            # Keep reasoning tokens out of structured JSON responses.
+            model_kwargs["reasoning_format"] = "hidden"
+        return init_chat_model(model_name, **model_kwargs)
     except ImportError as exc:
         raise RuntimeError(
             f"Provider integration for {model_name!r} is missing. Install its LangChain package."

@@ -350,9 +350,13 @@ def build_graph(model: Any, github: GitHubTools):
                     SystemMessage(
                         content=(
                             "Write a concise code review from the supplied deterministic scan evidence. "
-                            "Every finding must match an exact file, line, and evidence string in that "
-                            "evidence. Return at most 10 concise findings, summarize in under 100 words, "
-                            "and do not add unsupported claims. State that static heuristics are not proof. "
+                            "Every finding must match an exact file, line, and evidence string from one "
+                            "of the supplied scanner records. Return every report schema property, "
+                            "including repository, goal, status, summary, findings, limitations, and "
+                            "recovery_events, even when an array is empty. Each finding must include "
+                            "title, severity, file_path, line, evidence, explanation, and recommendation. "
+                            "Return at most 10 concise findings, summarize in under 100 words, and do not "
+                            "add unsupported claims. State that static heuristics are not proof. "
                             "If no files were read, return a partial report with limitations."
                         )
                     ),
@@ -372,12 +376,22 @@ def build_graph(model: Any, github: GitHubTools):
             response.goal = state["goal"]
             response.recovery_events = list(state.get("recovery_events", []))
             source_by_path = {item["path"]: item["source"] for item in files}
+            scanner_evidence = {
+                (
+                    item["file_path"],
+                    item["line"],
+                    item["evidence"].strip(),
+                )
+                for item in state.get("findings", [])
+            }
             verified = []
             rejected = 0
             for finding in response.findings:
                 source = source_by_path.get(finding.file_path)
                 lines = source.splitlines() if source is not None else []
                 if (
+                    (finding.file_path, finding.line, finding.evidence.strip()) in scanner_evidence
+                    and
                     finding.line <= len(lines)
                     and finding.evidence.strip()
                     and finding.evidence.strip() in lines[finding.line - 1].strip()
@@ -388,8 +402,10 @@ def build_graph(model: Any, github: GitHubTools):
             response.findings = verified
             if rejected:
                 response.limitations.append(
-                    f"Removed {rejected} model finding(s) that did not match the supplied file, line, and evidence."
+                    f"Removed {rejected} model finding(s) that did not match exact scanner evidence and source."
                 )
+                if response.status == "complete":
+                    response.status = "partial"
             if omitted_findings:
                 response.limitations.append(
                     f"The report prompt included 10 of {len(state.get('findings', []))} static scan matches; "

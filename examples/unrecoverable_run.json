@@ -1,0 +1,228 @@
+{
+  "scenario": "unrecoverable-reads-partial",
+  "repo_url": "https://github.com/akansha204/pony",
+  "goal": "Review concurrency and cancellation behavior",
+  "plan": {
+    "goal": "Review concurrency and cancellation behavior",
+    "steps": [
+      {
+        "description": "Fetch repository metadata",
+        "tool": "get_repo_metadata",
+        "target": "repository URL",
+        "rationale": "Identify the repository and its default branch for later reads."
+      },
+      {
+        "description": "Fetch up to 1500 file paths from the default branch",
+        "tool": "get_repo_tree",
+        "target": "default branch from repository metadata",
+        "rationale": "Provide a bounded set of real file paths for selection."
+      },
+      {
+        "description": "Choose up to five paths that likely contain concurrency or cancellation logic",
+        "tool": "select_repo_files",
+        "target": "up to 1500 file paths returned by the repository tree",
+        "rationale": "Focus on files that implement goroutine management, context usage, or cancellation patterns to assess behavior."
+      },
+      {
+        "description": "Read up to five selected repository files",
+        "tool": "read_repo_file",
+        "target": "up to five paths selected from the repository tree",
+        "rationale": "Retrieve source text at the selected and validated paths."
+      },
+      {
+        "description": "If reads succeed, apply static heuristics to Go source",
+        "tool": "scan_source_code",
+        "target": "successfully read Go source files",
+        "rationale": "Collect review leads from source text that was successfully read."
+      }
+    ]
+  },
+  "steps": [
+    {
+      "step": "plan",
+      "status": "ok",
+      "steps": [
+        {
+          "description": "Fetch repository metadata",
+          "tool": "get_repo_metadata",
+          "target": "repository URL",
+          "rationale": "Identify the repository and its default branch for later reads."
+        },
+        {
+          "description": "Fetch up to 1500 file paths from the default branch",
+          "tool": "get_repo_tree",
+          "target": "default branch from repository metadata",
+          "rationale": "Provide a bounded set of real file paths for selection."
+        },
+        {
+          "description": "Choose up to five paths that likely contain concurrency or cancellation logic",
+          "tool": "select_repo_files",
+          "target": "up to 1500 file paths returned by the repository tree",
+          "rationale": "Focus on files that implement goroutine management, context usage, or cancellation patterns to assess behavior."
+        },
+        {
+          "description": "Read up to five selected repository files",
+          "tool": "read_repo_file",
+          "target": "up to five paths selected from the repository tree",
+          "rationale": "Retrieve source text at the selected and validated paths."
+        },
+        {
+          "description": "If reads succeed, apply static heuristics to Go source",
+          "tool": "scan_source_code",
+          "target": "successfully read Go source files",
+          "rationale": "Collect review leads from source text that was successfully read."
+        }
+      ]
+    },
+    {
+      "step": "get_repo_metadata",
+      "status": "ok",
+      "result": {
+        "full_name": "akansha204/pony",
+        "description": "A lightweight Go runtime for running and managing multiple AI coding agents",
+        "default_branch": "master",
+        "language": "Go",
+        "stars": 9,
+        "html_url": "https://github.com/akansha204/pony"
+      }
+    },
+    {
+      "step": "get_repo_tree",
+      "status": "ok",
+      "path_count": 76
+    },
+    {
+      "step": "select_repo_files",
+      "paths": [
+        "internal/task/lifecycle.go",
+        "internal/agent/manager.go",
+        "internal/driver/process.go",
+        "internal/terminal/terminal.go",
+        "internal/event/store.go"
+      ],
+      "rationale": "These files contain goroutine management, context cancellation, and concurrent data structures relevant to reviewing concurrency and cancellation behavior."
+    },
+    {
+      "step": "read_repo_file",
+      "status": "failed",
+      "read_paths": [],
+      "failed_paths": [
+        "internal/task/lifecycle.go",
+        "internal/agent/manager.go",
+        "internal/driver/process.go",
+        "internal/terminal/terminal.go",
+        "internal/event/store.go"
+      ]
+    },
+    {
+      "step": "replan",
+      "reason": "No selected files could be read",
+      "attempt": 1
+    },
+    {
+      "step": "select_repo_files",
+      "paths": [
+        "internal/task/task.go",
+        "internal/agent/agent.go",
+        "internal/driver/pty.go",
+        "internal/screen/screen.go",
+        "internal/event/event.go"
+      ],
+      "rationale": "These files contain core concurrency logic, context handling, goroutine management, and cancellation patterns used throughout the project."
+    },
+    {
+      "step": "read_repo_file",
+      "status": "failed",
+      "read_paths": [],
+      "failed_paths": [
+        "internal/task/task.go",
+        "internal/agent/agent.go",
+        "internal/driver/pty.go",
+        "internal/screen/screen.go",
+        "internal/event/event.go"
+      ]
+    },
+    {
+      "step": "report",
+      "status": "partial"
+    }
+  ],
+  "tool_results": [
+    {
+      "tool": "get_repo_metadata",
+      "result": {
+        "full_name": "akansha204/pony",
+        "description": "A lightweight Go runtime for running and managing multiple AI coding agents",
+        "default_branch": "master",
+        "language": "Go",
+        "stars": 9,
+        "html_url": "https://github.com/akansha204/pony"
+      }
+    },
+    {
+      "tool": "get_repo_tree",
+      "path_count": 76
+    }
+  ],
+  "errors": [
+    "Could not read internal/task/lifecycle.go: Could not read internal/task/lifecycle.go; primary and raw fallback failed: GitHub text request failed: Server error '503 Service Unavailable' for url 'https://raw.githubusercontent.com/akansha204/pony/master/internal/task/lifecycle.go'\nFor more information check: https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/503",
+    "Could not read internal/agent/manager.go: Could not read internal/agent/manager.go; primary and raw fallback failed: GitHub text request failed: Server error '503 Service Unavailable' for url 'https://raw.githubusercontent.com/akansha204/pony/master/internal/agent/manager.go'\nFor more information check: https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/503",
+    "Could not read internal/driver/process.go: Could not read internal/driver/process.go; primary and raw fallback failed: GitHub text request failed: Server error '503 Service Unavailable' for url 'https://raw.githubusercontent.com/akansha204/pony/master/internal/driver/process.go'\nFor more information check: https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/503",
+    "Could not read internal/terminal/terminal.go: Could not read internal/terminal/terminal.go; primary and raw fallback failed: GitHub text request failed: Server error '503 Service Unavailable' for url 'https://raw.githubusercontent.com/akansha204/pony/master/internal/terminal/terminal.go'\nFor more information check: https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/503",
+    "Could not read internal/event/store.go: Could not read internal/event/store.go; primary and raw fallback failed: GitHub text request failed: Server error '503 Service Unavailable' for url 'https://raw.githubusercontent.com/akansha204/pony/master/internal/event/store.go'\nFor more information check: https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/503",
+    "Could not read internal/task/task.go: Could not read internal/task/task.go; primary and raw fallback failed: GitHub text request failed: Server error '503 Service Unavailable' for url 'https://raw.githubusercontent.com/akansha204/pony/master/internal/task/task.go'\nFor more information check: https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/503",
+    "Could not read internal/agent/agent.go: Could not read internal/agent/agent.go; primary and raw fallback failed: GitHub text request failed: Server error '503 Service Unavailable' for url 'https://raw.githubusercontent.com/akansha204/pony/master/internal/agent/agent.go'\nFor more information check: https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/503",
+    "Could not read internal/driver/pty.go: Could not read internal/driver/pty.go; primary and raw fallback failed: GitHub text request failed: Server error '503 Service Unavailable' for url 'https://raw.githubusercontent.com/akansha204/pony/master/internal/driver/pty.go'\nFor more information check: https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/503",
+    "Could not read internal/screen/screen.go: Could not read internal/screen/screen.go; primary and raw fallback failed: GitHub text request failed: Server error '503 Service Unavailable' for url 'https://raw.githubusercontent.com/akansha204/pony/master/internal/screen/screen.go'\nFor more information check: https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/503",
+    "Could not read internal/event/event.go: Could not read internal/event/event.go; primary and raw fallback failed: GitHub text request failed: Server error '503 Service Unavailable' for url 'https://raw.githubusercontent.com/akansha204/pony/master/internal/event/event.go'\nFor more information check: https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/503"
+  ],
+  "recovery_events": [
+    "Read failed for internal/task/lifecycle.go; it will be excluded during one replan.",
+    "Read failed for internal/agent/manager.go; it will be excluded during one replan.",
+    "Read failed for internal/driver/process.go; it will be excluded during one replan.",
+    "Read failed for internal/terminal/terminal.go; it will be excluded during one replan.",
+    "Read failed for internal/event/store.go; it will be excluded during one replan.",
+    "Read failed for internal/task/task.go; it will be excluded during one replan.",
+    "Read failed for internal/agent/agent.go; it will be excluded during one replan.",
+    "Read failed for internal/driver/pty.go; it will be excluded during one replan.",
+    "Read failed for internal/screen/screen.go; it will be excluded during one replan.",
+    "Read failed for internal/event/event.go; it will be excluded during one replan."
+  ],
+  "replan_count": 1,
+  "selected_files": [
+    "internal/task/task.go",
+    "internal/agent/agent.go",
+    "internal/driver/pty.go",
+    "internal/screen/screen.go",
+    "internal/event/event.go"
+  ],
+  "source_file_paths": [],
+  "report": {
+    "repository": "akansha204/pony",
+    "goal": "Review concurrency and cancellation behavior",
+    "status": "partial",
+    "summary": "No files were read due to network errors, so no concurrency or cancellation findings can be reported. Static heuristics are not proof.",
+    "findings": [],
+    "limitations": [
+      "No files were read due to network errors."
+    ],
+    "recovery_events": [
+      "Read failed for internal/task/lifecycle.go; it will be excluded during one replan.",
+      "Read failed for internal/agent/manager.go; it will be excluded during one replan.",
+      "Read failed for internal/driver/process.go; it will be excluded during one replan.",
+      "Read failed for internal/terminal/terminal.go; it will be excluded during one replan.",
+      "Read failed for internal/event/store.go; it will be excluded during one replan.",
+      "Read failed for internal/task/task.go; it will be excluded during one replan.",
+      "Read failed for internal/agent/agent.go; it will be excluded during one replan.",
+      "Read failed for internal/driver/pty.go; it will be excluded during one replan.",
+      "Read failed for internal/screen/screen.go; it will be excluded during one replan.",
+      "Read failed for internal/event/event.go; it will be excluded during one replan."
+    ]
+  },
+  "injected_transport": {
+    "read_request_counts": {
+      "api.github.com": 30,
+      "raw.githubusercontent.com": 30
+    }
+  }
+}

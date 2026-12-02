@@ -53,3 +53,5 @@ See [the architecture diagram](docs/architecture.md) and [design notes](docs/des
 ## Evaluation
 
 Run the automated suite with `pytest`. It covers normal execution, transient retry and raw fallback, failed-read replanning and retry limits, report-provider failure, and rejection of model findings that do not exactly match deterministic scanner evidence. Each CLI run writes a JSON trace with the plan, step statuses, completed operations, selected and excluded paths, tool attempts, recovery events, and final report status. Live Pony runs exercise ordinary retrieval, successful replan, and unrecoverable reads; injected failures are local to Yomu.
+
+Three tracked Pony run logs are available in [`examples/`](examples/): [normal completion](examples/normal_run.json), [read recovery after retry exhaustion](examples/recovered_run.json), and [unrecoverable reads with one replan and a partial report](examples/unrecoverable_run.json). The failures in the latter two samples were injected in Yomu; repository metadata/tree and the successfully recovered source reads came from Pony.

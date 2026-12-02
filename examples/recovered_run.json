@@ -1,0 +1,287 @@
+{
+  "goal": "Review concurrency and cancellation behavior",
+  "repo_url": "https://github.com/akansha204/pony",
+  "plan": {
+    "goal": "Review concurrency and cancellation behavior",
+    "steps": [
+      {
+        "description": "Fetch repository metadata",
+        "tool": "get_repo_metadata",
+        "target": "repository URL",
+        "rationale": "Identify the repository and its default branch for later reads."
+      },
+      {
+        "description": "Fetch up to 1500 file paths from the default branch",
+        "tool": "get_repo_tree",
+        "target": "default branch from repository metadata",
+        "rationale": "Provide a bounded set of real file paths for selection."
+      },
+      {
+        "description": "Choose files likely to contain concurrency or cancellation logic",
+        "tool": "select_repo_files",
+        "target": "up to 1500 file paths returned by the repository tree",
+        "rationale": "Prioritize files that use goroutines, context, sync primitives, or cancellation patterns to focus the review on concurrency behavior."
+      },
+      {
+        "description": "Read up to five selected repository files",
+        "tool": "read_repo_file",
+        "target": "up to five paths selected from the repository tree",
+        "rationale": "Retrieve source text at the selected and validated paths."
+      },
+      {
+        "description": "If reads succeed, apply static heuristics to Go source",
+        "tool": "scan_source_code",
+        "target": "successfully read Go source files",
+        "rationale": "Collect review leads from source text that was successfully read."
+      }
+    ]
+  },
+  "steps": [
+    {
+      "step": "plan",
+      "status": "ok",
+      "steps": [
+        {
+          "description": "Fetch repository metadata",
+          "tool": "get_repo_metadata",
+          "target": "repository URL",
+          "rationale": "Identify the repository and its default branch for later reads."
+        },
+        {
+          "description": "Fetch up to 1500 file paths from the default branch",
+          "tool": "get_repo_tree",
+          "target": "default branch from repository metadata",
+          "rationale": "Provide a bounded set of real file paths for selection."
+        },
+        {
+          "description": "Choose files likely to contain concurrency or cancellation logic",
+          "tool": "select_repo_files",
+          "target": "up to 1500 file paths returned by the repository tree",
+          "rationale": "Prioritize files that use goroutines, context, sync primitives, or cancellation patterns to focus the review on concurrency behavior."
+        },
+        {
+          "description": "Read up to five selected repository files",
+          "tool": "read_repo_file",
+          "target": "up to five paths selected from the repository tree",
+          "rationale": "Retrieve source text at the selected and validated paths."
+        },
+        {
+          "description": "If reads succeed, apply static heuristics to Go source",
+          "tool": "scan_source_code",
+          "target": "successfully read Go source files",
+          "rationale": "Collect review leads from source text that was successfully read."
+        }
+      ]
+    },
+    {
+      "step": "get_repo_metadata",
+      "status": "ok",
+      "result": {
+        "full_name": "akansha204/pony",
+        "description": "A lightweight Go runtime for running and managing multiple AI coding agents",
+        "default_branch": "master",
+        "language": "Go",
+        "stars": 9,
+        "html_url": "https://github.com/akansha204/pony"
+      }
+    },
+    {
+      "step": "get_repo_tree",
+      "status": "ok",
+      "path_count": 76
+    },
+    {
+      "step": "select_repo_files",
+      "paths": [
+        "internal/task/lifecycle.go",
+        "internal/task/task.go",
+        "internal/agent/manager.go",
+        "internal/driver/process.go",
+        "internal/driver/pty.go"
+      ],
+      "rationale": "These files contain core task lifecycle, agent management, process and PTY handling where concurrency and cancellation logic is implemented."
+    },
+    {
+      "step": "read_repo_file",
+      "status": "ok",
+      "read_paths": [
+        "internal/task/lifecycle.go",
+        "internal/task/task.go",
+        "internal/agent/manager.go",
+        "internal/driver/process.go",
+        "internal/driver/pty.go"
+      ],
+      "failed_paths": []
+    },
+    {
+      "step": "scan_source_code",
+      "status": "ok",
+      "finding_count": 18
+    },
+    {
+      "step": "report",
+      "status": "complete"
+    }
+  ],
+  "tool_results": [
+    {
+      "tool": "get_repo_metadata",
+      "result": {
+        "full_name": "akansha204/pony",
+        "description": "A lightweight Go runtime for running and managing multiple AI coding agents",
+        "default_branch": "master",
+        "language": "Go",
+        "stars": 9,
+        "html_url": "https://github.com/akansha204/pony"
+      }
+    },
+    {
+      "tool": "get_repo_tree",
+      "path_count": 76
+    },
+    {
+      "tool": "read_repo_file",
+      "path": "internal/task/lifecycle.go",
+      "retrieval": "raw_github_fallback",
+      "primary_attempts": 3
+    },
+    {
+      "tool": "read_repo_file",
+      "path": "internal/task/task.go",
+      "retrieval": "github_contents_api",
+      "primary_attempts": 1
+    },
+    {
+      "tool": "read_repo_file",
+      "path": "internal/agent/manager.go",
+      "retrieval": "github_contents_api",
+      "primary_attempts": 1
+    },
+    {
+      "tool": "read_repo_file",
+      "path": "internal/driver/process.go",
+      "retrieval": "github_contents_api",
+      "primary_attempts": 1
+    },
+    {
+      "tool": "read_repo_file",
+      "path": "internal/driver/pty.go",
+      "retrieval": "github_contents_api",
+      "primary_attempts": 1
+    },
+    {
+      "tool": "scan_source_code",
+      "finding_count": 18
+    }
+  ],
+  "errors": [],
+  "recovery_events": [
+    "Read internal/task/lifecycle.go through raw GitHub fallback after 3 primary attempt(s)."
+  ],
+  "report": {
+    "repository": "akansha204/pony",
+    "goal": "Review concurrency and cancellation behavior",
+    "status": "complete",
+    "summary": "The scan highlights manual lock usage, background context misuse, and goroutine lifecycle concerns across task and agent manager modules. Locks may lead to deadlocks or early returns; background contexts lack cancellation, potentially detaching work. Goroutine launches lack clear termination or synchronization. All issues are low severity but warrant review to ensure robust concurrency and cancellation handling.",
+    "findings": [
+      {
+        "title": "Manual lock usage to review",
+        "severity": "low",
+        "file_path": "internal/task/task.go",
+        "line": 59,
+        "evidence": "mu         sync.RWMutex",
+        "explanation": "Manual locking can deadlock or leave state unlocked on an early return or panic.",
+        "recommendation": "Review lock/unlock pairing and critical-section scope; prefer defer Unlock after Lock."
+      },
+      {
+        "title": "Panic or Must-style failure path",
+        "severity": "low",
+        "file_path": "internal/task/task.go",
+        "line": 67,
+        "evidence": "var validID = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]*$`)",
+        "explanation": "This call may panic on an error condition rather than returning an error to the caller.",
+        "recommendation": "Check whether failure is truly unrecoverable at this boundary; prefer explicit error handling."
+      },
+      {
+        "title": "Manual lock usage to review",
+        "severity": "low",
+        "file_path": "internal/agent/manager.go",
+        "line": 21,
+        "evidence": "mu          sync.Mutex",
+        "explanation": "Manual locking can deadlock or leave state unlocked on an early return or panic.",
+        "recommendation": "Review lock/unlock pairing and critical-section scope; prefer defer Unlock after Lock."
+      },
+      {
+        "title": "Background context used",
+        "severity": "low",
+        "file_path": "internal/agent/manager.go",
+        "line": 145,
+        "evidence": "h, err := m.driver.Start(context.Background(), driver.Spec{",
+        "explanation": "A Background context has no cancellation or deadline and can detach work from its caller.",
+        "recommendation": "For request- or job-scoped work, consider propagating the caller context."
+      },
+      {
+        "title": "Goroutine lifecycle to review",
+        "severity": "low",
+        "file_path": "internal/agent/manager.go",
+        "line": 170,
+        "evidence": "go m.pump(a, s, h)",
+        "explanation": "A goroutine is launched; this line alone cannot show whether it terminates or is synchronized.",
+        "recommendation": "Verify cancellation, completion signaling, shared-state synchronization, and error handling."
+      },
+      {
+        "title": "Goroutine lifecycle to review",
+        "severity": "low",
+        "file_path": "internal/agent/manager.go",
+        "line": 171,
+        "evidence": "go m.writeReplies(s, h)",
+        "explanation": "A goroutine is launched; this line alone cannot show whether it terminates or is synchronized.",
+        "recommendation": "Verify cancellation, completion signaling, shared-state synchronization, and error handling."
+      },
+      {
+        "title": "Goroutine lifecycle to review",
+        "severity": "low",
+        "file_path": "internal/agent/manager.go",
+        "line": 172,
+        "evidence": "go observeScreen(s)",
+        "explanation": "A goroutine is launched; this line alone cannot show whether it terminates or is synchronized.",
+        "recommendation": "Verify cancellation, completion signaling, shared-state synchronization, and error handling."
+      },
+      {
+        "title": "Goroutine lifecycle to review",
+        "severity": "low",
+        "file_path": "internal/agent/manager.go",
+        "line": 173,
+        "evidence": "go m.monitor(a, s)",
+        "explanation": "A goroutine is launched; this line alone cannot show whether it terminates or is synchronized.",
+        "recommendation": "Verify cancellation, completion signaling, shared-state synchronization, and error handling."
+      },
+      {
+        "title": "Background context used",
+        "severity": "low",
+        "file_path": "internal/agent/manager.go",
+        "line": 220,
+        "evidence": "if err := m.driver.Stop(context.Background(), h); err != nil {",
+        "explanation": "A Background context has no cancellation or deadline and can detach work from its caller.",
+        "recommendation": "For request- or job-scoped work, consider propagating the caller context."
+      },
+      {
+        "title": "Background context used",
+        "severity": "low",
+        "file_path": "internal/agent/manager.go",
+        "line": 332,
+        "evidence": "ctx = context.Background()",
+        "explanation": "A Background context has no cancellation or deadline and can detach work from its caller.",
+        "recommendation": "For request- or job-scoped work, consider propagating the caller context."
+      }
+    ],
+    "limitations": [
+      "Static heuristics are not proof of concurrency issues.",
+      "Only files listed were examined; other modules may contain similar patterns.",
+      "The report prompt included 10 of 18 static scan matches; remaining matches were omitted to stay within provider request limits."
+    ],
+    "recovery_events": [
+      "Read internal/task/lifecycle.go through raw GitHub fallback after 3 primary attempt(s)."
+    ]
+  }
+}

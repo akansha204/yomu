@@ -300,6 +300,24 @@ async def test_report_caps_scan_matches_and_discloses_omitted_matches() -> None:
 
 
 @pytest.mark.asyncio
+async def test_report_failure_returns_partial_report_with_bounded_error_detail() -> None:
+    model = FakeModel(adaptive_plan())
+    model.report.response = RuntimeError("provider parse failure " + "x" * 2_000)
+
+    result = await build_graph(model, FakeGitHub()).ainvoke(initial_state())
+
+    assert result["report"].status == "partial"
+    failure_detail = next(
+        limitation
+        for limitation in result["report"].limitations
+        if limitation.startswith("Report generation failed:")
+    )
+    assert len(failure_detail) < 340
+    assert failure_detail.endswith("...")
+    assert result["steps"][-1]["status"] == "fallback"
+
+
+@pytest.mark.asyncio
 async def test_file_selection_fallback_prefers_production_go_files() -> None:
     model = FakeModel(adaptive_plan())
     model.selection.response = RuntimeError("selection unavailable")

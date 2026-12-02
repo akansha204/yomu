@@ -52,4 +52,4 @@ See [the architecture diagram](docs/architecture.md) and [design notes](docs/des
 
 ## Evaluation
 
-We will include normal, recovered, and partial-completion scenarios with synthetic repository goals. Tests cover tool behavior, plan validation, and recovery limits.
+Run the automated suite with `pytest`. It covers normal execution, transient retry and raw fallback, failed-read replanning and retry limits, report-provider failure, and rejection of model findings that do not exactly match deterministic scanner evidence. Each CLI run writes a JSON trace with the plan, step statuses, completed operations, selected and excluded paths, tool attempts, recovery events, and final report status. Live Pony runs exercise ordinary retrieval, successful replan, and unrecoverable reads; injected failures are local to Yomu.

@@ -44,6 +44,8 @@ repo-agent https://github.com/owner/repo --fail-first-read
 
 The CLI prints the plan before executing repository tools. Each run saves a Markdown report and JSON execution trace under `reports/`.
 
+`--fail-first-read` injects timeouts for all configured attempts on the first file's GitHub Contents API read. The CLI then uses the raw-file endpoint, and the trace records primary and fallback attempt counts. Both endpoints allow at most two retries (three total attempts) for transient network errors and HTTP 408, 429, 500, 502, 503, or 504 responses. The agent preserves earlier state and allows one file-selection replan if every selected file fails; after that it returns a partial report.
+
 ## Architecture and design
 
 See [the architecture diagram](docs/architecture.md) and [design notes](docs/design.md). LangGraph state moves through named nodes, and edges control the next step. The five visible plan operations have fixed targets and wording, except that the file-selection description and rationale can reflect the goal. Python validates the plan before showing it. After fetching a bounded list of file paths, a separate model step selects relevant paths; Python validates those paths and executes the source reads and scan. See the [LangGraph graph API](https://docs.langchain.com/oss/python/langgraph/graph-api) and [quickstart](https://docs.langchain.com/oss/python/langgraph/quickstart).

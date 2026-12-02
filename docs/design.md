@@ -11,7 +11,7 @@
 
 ## Limitations
 
-The source checks are intentionally small heuristics, not a full static analyzer. Model output may miss issues or overstate implications, so each finding needs human review. The first implementation caps the tree and source size, reads at most five files per selection, and is strongest on Go concurrency patterns. It reads public GitHub repositories only and does not execute repository code.
+The source scanner applies evidence-producing Go heuristics for context lifetime, HTTP client/server defaults, goroutine and lock review, file and stream handling, process exits, TLS verification, randomness, panic paths, and direct console output. It ignores comments, limits findings to `.go` files, and includes a stable rule ID and confidence label. These checks are review leads, not confirmed defects or a replacement for `go vet`, `staticcheck`, `govulncheck`, or tests; repository code is never executed. Model output can still miss issues or overstate implications, so each finding needs human review. The agent caps the tree and source size and reads at most five files per selection. It currently reviews public GitHub repositories only.
 
 ## With more time
 
